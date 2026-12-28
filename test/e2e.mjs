@@ -252,6 +252,38 @@ if (!remote) {
     for (let i = problems.length; i--; ) if (/ERR_CONNECTION_REFUSED/.test(problems[i])) problems.splice(i, 1);
   });
 
+  run('a device that drops off comes back by itself, mid-file too', async () => {
+    const own = await start({ port: 0 });
+    const at = `http://localhost:${own.port}`;
+    const [a, b] = [await desk(), await device(deaf, PHONE)];
+    await a.goto(at);
+    await b.goto(`${at}/connect`);
+    await typeCode(b, await code(a));
+    await Promise.all([route(a, 'relay'), route(b, 'relay')]);
+    const [room] = own.rooms.rooms.values();
+    room.seats.join.ws.terminate();
+    await a.getByText('Waiting for the other device').waitFor();
+    await sendText(a, b, 'sent while you were away');
+    await sendText(b, a, 'and I am back');
+    const body = randomBytes(20_000_000);
+    await a.setInputFiles('#files', { name: 'cut.bin', mimeType: 'application/octet-stream', buffer: body });
+    await row(b, 'in', 'cut.bin').getByText('Receiving').waitFor();
+    room.seats.join.ws?.terminate();
+    // It must end in one of two honest ways: whole, or marked failed on the sender.
+    const said = await Promise.race([
+      row(b, 'in', 'cut.bin').getByText('Save file').waitFor({ timeout: 45000 }).then(() => 'whole'),
+      row(a, 'out', 'cut.bin').getByText('Not sent').waitFor({ timeout: 45000 }).then(() => 'failed'),
+    ]);
+    console.log(`      cut file: ${said}`);
+    if (said === 'failed') {
+      await row(a, 'out', 'cut.bin').getByText('Send again').click();
+      await b.locator('#feed li.in', { hasText: 'cut.bin' }).getByText('Save file').waitFor({ timeout: 45000 });
+    }
+    await a.close();
+    await b.close();
+    await own.close();
+  });
+
   run('a big file crosses in one piece', async () => {
     const [a, b] = [await desk(), await phone()];
     await byCode(a, b);
