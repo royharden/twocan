@@ -1,5 +1,4 @@
 import qrcode from 'qrcode-generator';
-import { HOST, JOIN } from './crypto.js';
 import { Link } from './link.js';
 import { Transfers } from './transfers.js';
 
@@ -12,10 +11,10 @@ let link;
 let transfers;
 let offers = 0;
 let fuseTimer;
+let myCode = null; // the six digits on this screen, while they work
 
 function show(id) {
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== id;
-  $('swap').hidden = id !== 'home' && id !== 'connect';
 }
 
 function note(id, text) {
@@ -41,27 +40,40 @@ const bytes = (n) => {
 
 // -------------------------------------------------------------------- home
 
-function startHome() {
-  $('swap').textContent = 'Enter a code';
-  $('swap').href = '/connect';
-  $('connect-url').textContent = `${location.host}/connect`;
-  show('home');
-  newLink(HOST);
+function start() {
+  newLink();
+  $('address').textContent = location.host;
   $('fresh').onclick = () => {
     offers = 0;
+    note('mine-note', '');
     nextOffer();
   };
+  setupTyping();
+
+  // A scanned QR code lands here with the room and key after the #.
+  const m = location.hash.match(/^#([\w-]{20,24})\.([\w-]{20,24})$/);
+  if (location.hash) history.replaceState(null, '', '/'); // keep the key out of history
+  if (m) {
+    show('pairing');
+    link.join({ room: m[1], key: m[2] });
+    return;
+  }
+  show('home');
+  if (matchMedia('(pointer: fine)').matches) $('code-input').focus();
   nextOffer();
 }
 
-function nextOffer() {
+function stale(text, canRenew) {
   clearInterval(fuseTimer);
-  if (offers >= MAX_OFFERS || document.hidden) {
-    document.querySelector('.ways').classList.add('stale');
-    $('paused').hidden = false;
-    $('countdown').textContent = 'This code has run out';
-    return;
-  }
+  myCode = null;
+  $('mine').classList.add('stale');
+  $('fresh').hidden = !canRenew;
+  $('countdown').textContent = text;
+}
+
+function nextOffer() {
+  if (offers >= MAX_OFFERS || document.hidden) return stale('This code has run out.', true);
+  stale('Getting a code…', false);
   offers += 1;
   link.offer();
 }
@@ -70,15 +82,17 @@ function showOffer({ code, hash, ttl, lan }) {
   // A page opened as "localhost" would make a QR code that only works here.
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   const origin = loopback && lan ? lan : location.origin;
-  $('connect-url').textContent = `${new URL(origin).host}/connect`;
-  document.querySelector('.ways').classList.remove('stale');
-  $('paused').hidden = true;
+  const url = `${origin}/${hash}`;
+  $('address').textContent = new URL(origin).host;
+  $('mine').classList.remove('stale');
+  $('fresh').hidden = true;
+  myCode = code;
 
   const qr = qrcode(0, 'M');
-  qr.addData(`${origin}/connect${hash}`);
+  qr.addData(url);
   qr.make();
   $('qr').replaceChildren(qrSvg(qr));
-  $('qr').dataset.url = `${origin}/connect${hash}`;
+  $('qr').dataset.url = url;
 
   const [a, b] = $('code').children;
   a.textContent = code ? code.slice(0, 3) : '';
@@ -109,47 +123,48 @@ function qrSvg(qr) {
   return svg;
 }
 
-const WHY_HOME = {
+// ---------------------------------------------------- the other device's code
+
+function setupTyping() {
+  const input = $('code-input');
+  input.oninput = () => {
+    const d = input.value.replace(/\D/g, '').slice(0, 6);
+    input.value = d.length > 3 ? `${d.slice(0, 3)} ${d.slice(3)}` : d;
+    note('type-note', '');
+    if (d.length === 6) $('code-form').requestSubmit();
+  };
+  $('code-form').onsubmit = (e) => {
+    e.preventDefault();
+    const code = input.value.replace(/\D/g, '');
+    if (code.length !== 6) return note('type-note', 'The code is six digits.');
+    if (code === myCode) {
+      input.value = '';
+      return note('type-note', 'That’s this device’s own code. Type the one showing on the other device.');
+    }
+    if (link.state === 'pairing') return;
+    typing(true);
+    link.join({ code });
+  };
+}
+
+function typing(busy) {
+  $('code-input').readOnly = busy;
+  $('connect').disabled = busy;
+  $('connect').textContent = busy ? 'Connecting…' : 'Connect';
+}
+
+// ----------------------------------------------------------------- pairing
+
+// Our own code was used and it didn't work out.
+const WHY_MINE = {
   wrong: 'Another device tried a code that didn’t match, so that code is gone. Here’s a new one.',
   timeout: 'The other device didn’t finish connecting. Here’s a new code.',
   lost: 'The other device dropped off before it connected. Here’s a new code.',
   slow: 'Too many codes were asked for from this network. Wait a minute, then show a new one.',
 };
 
-// ----------------------------------------------------------------- connect
-
-function startConnect() {
-  $('swap').textContent = 'Show a code instead';
-  $('swap').href = '/';
-  $('home-url').textContent = location.host;
-  newLink(JOIN);
-  const m = location.hash.match(/^#([\w-]{20,24})\.([\w-]{20,24})$/);
-  if (location.hash) history.replaceState(null, '', '/connect'); // keep the key out of history
-  if (m) {
-    show('pairing');
-    link.join({ room: m[1], key: m[2] });
-    return;
-  }
-  show('connect');
-  const input = $('code-input');
-  input.focus();
-  input.oninput = () => {
-    const d = input.value.replace(/\D/g, '').slice(0, 6);
-    input.value = d.length > 3 ? `${d.slice(0, 3)} ${d.slice(3)}` : d;
-    note('connect-note', '');
-    if (d.length === 6) $('code-form').requestSubmit();
-  };
-  $('code-form').onsubmit = (e) => {
-    e.preventDefault();
-    const code = input.value.replace(/\D/g, '');
-    if (code.length !== 6) return note('connect-note', 'The code is six digits.');
-    if (link.state === 'pairing') return;
-    show('pairing');
-    link.join({ code });
-  };
-}
-
-const WHY_CONNECT = {
+// We used the other device's code and it didn't work out.
+const WHY_THEIRS = {
   nope: 'That code has run out, has been used, or was mistyped. Type the one showing on the other device now.',
   wrong: 'That code didn’t match. The other device is showing a new one, so type that.',
   timeout: 'The other device didn’t answer. Check that its page is still open, then try its new code.',
@@ -157,10 +172,8 @@ const WHY_CONNECT = {
   slow: 'Too many tries from this network. Wait a minute, then type the newest code.',
 };
 
-// ----------------------------------------------------------------- pairing
-
-function newLink(role) {
-  link = new Link(role);
+function newLink() {
+  link = new Link();
   transfers = new Transfers(link);
   link.addEventListener('offer', (e) => showOffer(e.detail));
   link.addEventListener('expired', nextOffer);
@@ -169,27 +182,21 @@ function newLink(role) {
     show('pairing');
   });
   link.addEventListener('server', (e) => {
-    if (link.state === 'offering' && !e.detail.up) {
-      clearInterval(fuseTimer);
-      document.querySelector('.ways').classList.add('stale');
-      $('countdown').textContent = 'Can’t reach the server. Trying again…';
-    }
+    if (link.state === 'offering' && !e.detail.up) stale('Can’t reach the server. Trying again…', false);
     if (link.state === 'paired') showRoute();
   });
   link.addEventListener('failed', (e) => {
-    const { why } = e.detail;
-    if (role === HOST) {
-      show('home');
-      note('home-note', WHY_HOME[why] || WHY_HOME.lost);
-      if (why === 'slow') offers = MAX_OFFERS;
-      nextOffer();
-    } else {
-      if (!$('code-form').onsubmit) startConnect();
-      show('connect');
-      note('connect-note', WHY_CONNECT[why] || WHY_CONNECT.lost);
-      $('code-input').value = '';
+    const { why, joining, standing } = e.detail;
+    show('home');
+    typing(false);
+    note('mine-note', joining ? '' : WHY_MINE[why] || WHY_MINE.lost);
+    note('type-note', joining ? WHY_THEIRS[why] || WHY_THEIRS.lost : '');
+    $('code-input').value = '';
+    if (joining) {
+      offers = 0; // someone is here, so keep codes coming
       $('code-input').focus();
-    }
+    } else if (why === 'slow') offers = MAX_OFFERS;
+    if (!standing) nextOffer();
   });
   link.addEventListener('paired', (e) => showPaired(e.detail.pictures));
   link.addEventListener('route', showRoute);
@@ -454,7 +461,6 @@ function showEnded(why) {
     left: 'The other device disconnected, or was away for more than five minutes.',
     full: 'This pairing reached the 500 MB limit for sending through the server.',
   }[why] || '';
-  $('again').href = link.role === HOST ? '/' : '/connect';
   show('ended');
   // Leave what arrived on screen: it may not have been copied or saved yet.
   if (got) $('ended').append($('feed'));
@@ -465,7 +471,7 @@ function showEnded(why) {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   link.nudge();
-  if (link.role === HOST && !$('paused').hidden && !$('home').hidden && offers < MAX_OFFERS) nextOffer();
+  if (!$('fresh').hidden && !$('home').hidden && offers < MAX_OFFERS) nextOffer();
 });
 addEventListener('online', () => link.nudge());
 addEventListener('pagehide', (e) => {
@@ -475,8 +481,7 @@ addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload();
 });
 
-if (location.pathname === '/connect') startConnect();
-else startHome();
+start();
 
 // The same tab can be sent to a second QR link; treat that as a fresh start.
 addEventListener('hashchange', () => location.reload());

@@ -15,32 +15,35 @@
 <body>
 <header class="top">
   <a class="mark" href="/"><img src="/icon.svg" alt="" width="28" height="28">Twocan</a>
-  <a class="toplink" id="swap" href="/connect">Enter a code</a>
 </header>
 
 <main>
   <noscript><p class="notice">Twocan needs JavaScript, because the encryption happens in your browser.</p></noscript>
 
   <section id="home" hidden>
-    <h1>Connect your other device</h1>
-    <p class="notice" id="home-note" role="status" hidden></p>
+    <h1>Connect two devices</h1>
+    <p class="lead">Open <strong id="address"></strong> on both. Then use the code from either one. Once they’re connected, both can send and receive.</p>
     <div class="ways">
-      <div class="way scan">
-        <h2>Scan with a phone</h2>
-        <div id="qr" class="qr" role="img" aria-label="QR code that connects another device"></div>
-        <p class="small">Point the camera at it and open the link.</p>
+      <div class="way mine" id="mine">
+        <h2>This device’s code</h2>
+        <p class="notice" id="mine-note" role="status" hidden></p>
+        <div class="offer">
+          <div id="qr" class="qr" role="img" aria-label="QR code that connects another device"></div>
+          <div class="digits">
+            <p class="small">Scan it with the other device, or type this there:</p>
+            <p class="code" id="code" aria-live="polite" aria-label="Pairing code"><span>···</span><span>···</span></p>
+            <div class="fuse" aria-hidden="true"><i id="fuse"></i></div>
+            <p class="small" id="countdown">Getting a code…</p>
+            <button id="fresh" type="button" hidden>Show a new code</button>
+          </div>
+        </div>
       </div>
-      <div class="way type">
-        <h2>Or type the code</h2>
-        <p class="goto">On the other device, go to<br><strong id="connect-url"></strong></p>
-        <p class="code" id="code" aria-live="polite" aria-label="Pairing code"><span>···</span><span>···</span></p>
-        <div class="fuse" aria-hidden="true"><i id="fuse"></i></div>
-        <p class="small" id="countdown">Getting a code…</p>
-      </div>
-    </div>
-    <div class="paused" id="paused" hidden>
-      <p>The last code has run out.</p>
-      <button class="primary" id="fresh">Show a new code</button>
+      <form class="way theirs" id="code-form" novalidate>
+        <h2><label for="code-input">Type the other device’s code</label></h2>
+        <input id="code-input" name="code" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="11" placeholder="000 000" aria-describedby="type-note">
+        <button class="primary" type="submit" id="connect">Connect</button>
+        <p class="notice" id="type-note" role="alert" hidden></p>
+      </form>
     </div>
     <details class="plain">
       <summary>What can the server see?</summary>
@@ -48,17 +51,6 @@
       <p>When both devices are on the same network, everything goes straight between them. When they aren’t, it passes through the server still encrypted, and the page tells you so.</p>
       <p>The server does see that two devices paired, their internet addresses, and roughly how much passed through it. It also delivers this page, so whoever runs the server has to be someone you trust.</p>
     </details>
-  </section>
-
-  <section id="connect" hidden>
-    <h1>Type the code from your other device</h1>
-    <form id="code-form" novalidate>
-      <label for="code-input" class="small">Six digits</label>
-      <input id="code-input" name="code" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="11" placeholder="000 000" aria-describedby="connect-note">
-      <button class="primary" type="submit">Connect</button>
-    </form>
-    <p class="notice" id="connect-note" role="alert" hidden></p>
-    <p class="small">Open <strong id="home-url"></strong> on the other device to get a code. Each one works once, for two minutes.</p>
   </section>
 
   <section id="pairing" class="centred" hidden>

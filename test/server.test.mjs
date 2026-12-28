@@ -72,6 +72,42 @@ test('the server only ever hears the first two digits', async (t) => {
   assert.match((await a.next()).plate, /^\d\d$/);
 });
 
+test('a device showing its own code can use the other one', async (t) => {
+  const { open, rooms } = await boot(t);
+  const [a, b] = [await open(), await open()];
+  a.tell({ t: 'host' });
+  b.tell({ t: 'host' });
+  const [mine, theirs] = [await a.next(), await b.next()];
+  // Its own code and a dead one are refused, and cost it nothing.
+  a.tell({ t: 'join', plate: mine.plate });
+  assert.deepEqual(await a.next(), { t: 'nope' });
+  a.tell({ t: 'join', room: 'nowhere' });
+  assert.deepEqual(await a.next(), { t: 'nope' });
+  assert.equal(rooms.plates.has(mine.plate), true);
+  a.tell({ t: 'join', plate: theirs.plate });
+  assert.equal((await a.next()).room, theirs.room);
+  assert.deepEqual(await b.next(), { t: 'peer', via: 'code' });
+  assert.deepEqual([...rooms.rooms.keys()], [theirs.room]);
+  assert.equal(rooms.plates.size, 0);
+});
+
+test('two devices using each other\'s codes at once end up in one room', async (t) => {
+  const { open, rooms } = await boot(t);
+  const [a, b] = [await open(), await open()];
+  a.tell({ t: 'host' });
+  b.tell({ t: 'host' });
+  const [ca, cb] = [await a.next(), await b.next()];
+  a.tell({ t: 'join', plate: cb.plate });
+  assert.equal((await a.next()).t, 'joined');
+  b.tell({ t: 'join', plate: ca.plate }); // sent before it heard that its own was used
+  assert.deepEqual(await b.next(), { t: 'peer', via: 'code' });
+  b.tell({ t: 'hb' });
+  assert.deepEqual(await b.next(), { t: 'hb' });
+  assert.equal(rooms.rooms.size, 1);
+  b.ws.send(Buffer.from([2, 5]));
+  assert.deepEqual([...(await a.next())], [2, 5]);
+});
+
 test('a code works once', async (t) => {
   const { open } = await boot(t);
   const { offer } = await pair(open);

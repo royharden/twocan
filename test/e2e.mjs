@@ -54,7 +54,7 @@ const row = (page, dir, text) => page.locator(`#feed li.${dir}`, { hasText: text
 
 async function byCode(a, b) {
   await a.goto(base);
-  await b.goto(`${base}/connect`);
+  await b.goto(base);
   await typeCode(b, await code(a));
   await paired(a, b);
 }
@@ -98,12 +98,15 @@ const desk = () => device(one, DESK);
 const phone = () => device(two, PHONE);
 const expectLocal = process.env.EXPECT_LOCAL !== 'no';
 
-run('home shows the QR and the code together', async () => {
+run('the main page shows the QR, the code and the box for the other code', async () => {
   for (const [kind, page] of [['desktop', await desk()], ['phone', await phone()]]) {
     await page.goto(base);
     await code(page);
     assert.ok(await page.locator('#qr svg').isVisible());
     assert.ok(await page.locator('#code').isVisible());
+    assert.ok(await page.locator('#code-input').isVisible());
+    const below = await page.evaluate(() => document.getElementById('qr').getBoundingClientRect().bottom - innerHeight);
+    assert.ok(below <= 0, `${kind}: the QR runs ${below} pixels past the first screen`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(wide <= 0, `${kind} scrolls sideways by ${wide}`);
     await shot(page, `home-${kind}`);
@@ -121,7 +124,7 @@ for (const [how, pairUp] of [['code', byCode], ['QR link', byQr]]) {
     if (expectLocal) assert.equal(path, 'local');
     await route(b, path);
     assert.equal(await a.locator('#pictures').textContent(), await b.locator('#pictures').textContent());
-    assert.equal(b.url(), `${base}/connect`, 'the key is still in the address bar');
+    assert.equal(b.url(), `${base}/`, 'the key is still in the address bar');
     await sendText(a, b, 'hello from the computer\n<b>not html</b> 你好 🎈');
     await sendText(b, a, 'hello from the phone');
     await sendFile(a, b, 'big file.bin', randomBytes(3_000_000));
@@ -170,7 +173,7 @@ run('when no direct path exists it says so and goes through the server', async (
 run('a wrong code is refused and burns the code', async () => {
   const [a, b] = [await desk(), await phone()];
   await a.goto(base);
-  await b.goto(`${base}/connect`);
+  await b.goto(base);
   const right = await code(a);
   const wrong = right.slice(0, 5) + ((Number(right[5]) + 1) % 10);
   await typeCode(b, wrong);
@@ -179,8 +182,9 @@ run('a wrong code is refused and burns the code', async () => {
   await shot(b, 'wrong-code-phone');
   const next = await code(a);
   assert.notEqual(next, right);
+  await code(b); // the one who mistyped has a working code again too
   await typeCode(b, right);
-  await b.locator('#connect-note:not([hidden])').waitFor();
+  await b.locator('#type-note:not([hidden])').waitFor();
   assert.equal(await b.locator('#paired').isVisible(), false);
   // That try may have spent the newest code, so read it again.
   await a.waitForFunction(() => !document.getElementById('home').hidden);
@@ -191,15 +195,78 @@ run('a wrong code is refused and burns the code', async () => {
   await b.close();
 });
 
+run('either device can type the other one\'s code', async () => {
+  const [a, b] = [await desk(), await phone()];
+  await a.goto(base);
+  await b.goto(base);
+  await typeCode(a, await code(b));
+  await paired(a, b);
+  await sendText(a, b, 'the computer typed it');
+  await sendText(b, a, 'and the phone answers');
+  await a.close();
+  await b.close();
+});
+
+run('both people typing at the same moment still connects', async () => {
+  const [a, b] = [await desk(), await phone()];
+  await a.goto(base);
+  await b.goto(base);
+  const [ca, cb] = [await code(a), await code(b)];
+  await Promise.all([a.fill('#code-input', cb), b.fill('#code-input', ca)]);
+  await paired(a, b);
+  await sendText(a, b, 'crossed in the post');
+  await sendText(b, a, 'and back');
+  await a.close();
+  await b.close();
+});
+
+run('typing your own code or a dead one leaves your code alone', async () => {
+  const [a, b] = [await desk(), await phone()];
+  await a.goto(base);
+  await b.goto(base);
+  const mine = await code(a);
+  await typeCode(a, mine);
+  await a.getByText('this device’s own code').waitFor();
+  assert.equal(await code(a), mine);
+  await shot(a, 'own-code-desktop');
+  if (!remote) {
+    // A deployed copy could have someone else's code behind any two digits.
+    const used = new Set(app.rooms.plates.keys());
+    const dead = Array.from({ length: 100 }, (_, i) => String(i).padStart(2, '0')).find((p) => !used.has(p));
+    await typeCode(a, `${dead}1234`);
+    await a.getByText('That code has run out, has been used').waitFor();
+    assert.equal(await code(a), mine);
+    await shot(a, 'refused-desktop');
+  }
+  await typeCode(b, mine);
+  await paired(a, b);
+  await a.close();
+  await b.close();
+});
+
+run('the old /connect address leads to the main page', async () => {
+  const [a, b] = [await desk(), await phone()];
+  await b.goto(`${base}/connect`);
+  assert.equal(b.url(), `${base}/`);
+  await a.goto(base);
+  await code(a);
+  const url = new URL(await a.getAttribute('#qr', 'data-url'));
+  await b.goto('about:blank');
+  await b.goto(`${base}/connect${url.hash}`); // the key survives the move
+  await paired(a, b);
+  await a.close();
+  await b.close();
+});
+
 run('a code cannot be used twice', async () => {
   const [a, b, c] = [await desk(), await phone(), await phone()];
   await a.goto(base);
-  await b.goto(`${base}/connect`);
+  await b.goto(base);
   const digits = await code(a);
   const url = new URL(await a.getAttribute('#qr', 'data-url'));
   await typeCode(b, digits);
   await paired(a, b);
-  await c.goto(`${base}/connect`);
+  await c.goto(base);
   await typeCode(c, digits);
   await c.getByText('That code has run out, has been used').waitFor();
   await c.goto('about:blank');
@@ -213,7 +280,7 @@ run('an expired code is refused and a fresh one appears', async () => {
   const at = remote || `http://localhost:${quick.port}`;
   const [a, b] = [await desk(), await phone()];
   await a.goto(at);
-  await b.goto(`${at}/connect`);
+  await b.goto(at);
   const old = await code(a);
   const oldUrl = new URL(await a.getAttribute('#qr', 'data-url'));
   if (remote) console.log('      waiting out the real two minutes');
@@ -240,7 +307,7 @@ if (!remote) {
     const own = await start({ port: 0 });
     const [a, b] = [await desk(), await phone()];
     await a.goto(`http://localhost:${own.port}`);
-    await b.goto(`http://localhost:${own.port}/connect`);
+    await b.goto(`http://localhost:${own.port}`);
     await typeCode(b, await code(a));
     await Promise.all([route(a, 'local'), route(b, 'local')]);
     await own.close();
@@ -257,7 +324,7 @@ if (!remote) {
     const at = `http://localhost:${own.port}`;
     const [a, b] = [await desk(), await device(deaf, PHONE)];
     await a.goto(at);
-    await b.goto(`${at}/connect`);
+    await b.goto(at);
     await typeCode(b, await code(a));
     await Promise.all([route(a, 'relay'), route(b, 'relay')]);
     const [room] = own.rooms.rooms.values();

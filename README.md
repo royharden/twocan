@@ -1,7 +1,8 @@
 # Twocan
 
-Pass text and files between two devices. Open the home page on one and scan its QR code with
-the other, or open `/connect` there and type the six digits. Both are on screen together.
+Pass text and files between two devices. Open the same page on both. Each one shows a QR code and
+six digits, with a box for the other one's digits. Scan or type the code from either device, and
+both can then send and receive.
 
 Live at https://twocan-production.up.railway.app
 
@@ -11,12 +12,13 @@ says so. Tick **Only send over the local network** to rule the server out for co
 
 ## How it works
 
-1. The home page asks the server for a room. The server picks the first two digits of the code.
+1. The page asks the server for a room. The server picks the first two digits of the code.
    The browser makes up the last four, and a separate 128-bit key for the QR code, and tells
    the server neither. (The key sits after the `#` in the QR link, which browsers don't send.)
-2. The second device joins. Both run CPace, a password-authenticated key exchange, over those
-   last four digits or over the QR key. They end up with the same strong key only if they
-   started from the same code. A wrong guess spends the code.
+2. The other device uses that code and gives up its own. Both run CPace, a password-authenticated
+   key exchange, over those last four digits or over the QR key. They end up with the same strong
+   key only if they started from the same code. A wrong guess spends the code. If both people type
+   each other's codes at once, the first to arrive wins and they still connect.
 3. The browsers try to connect directly with WebRTC, using no STUN or TURN server. Only
    addresses on a local network are offered or accepted, and the page reads back the path the
    browser chose before it says "local".

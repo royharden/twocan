@@ -17,9 +17,10 @@ const KIND_JSON = 0;
 const KIND_CHUNK = 1;
 
 export class Link extends EventTarget {
-  constructor(role) {
+  constructor() {
     super();
-    this.role = role;
+    this.role = null; // HOST when the other device used our code, JOIN when we used theirs
+    this.standing = false; // true while our own code can still be used
     this.state = 'idle'; // idle, offering, pairing, paired, ended
     this.route = { path: 'checking', info: null };
     this.closed = false;
@@ -55,6 +56,7 @@ export class Link extends EventTarget {
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;
+      this.standing = false; // the server drops an unused code with its socket
       clearInterval(this.beat);
       clearTimeout(this.beatWait);
       if (this.closed || this.state === 'ended') return;
@@ -80,17 +82,22 @@ export class Link extends EventTarget {
 
   // --------------------------------------------------------------- pairing
 
-  /** Home page: ask for a fresh code and QR. */
+  /** Ask for a fresh code and QR to show on this device. */
   offer() {
     this.state = 'offering';
+    this.joining = false;
     this.onReady = () => this.#tell({ t: 'host' });
     if (this.ws?.readyState === 1) this.onReady();
     else if (!this.ws) this.#connect();
   }
 
-  /** Other device: use a six-digit code, or the room and key from a QR link. */
+  /**
+   * Use the other device's six-digit code, or the room and key from a QR link.
+   * Our own code stays good until the server accepts theirs.
+   */
   join({ code, room, key }) {
     this.state = 'pairing';
+    this.joining = true;
     if (code) {
       // Only the first two digits go to the server. The last four stay here.
       this.via = 'code';
@@ -119,6 +126,7 @@ export class Link extends EventTarget {
         this.token = m.token;
         this.digits = newDigits(4);
         this.linkKey = newLinkSecret();
+        this.standing = true;
         this.emit('offer', {
           code: m.plate ? m.plate + this.digits : null,
           hash: `#${m.room}.${this.linkKey}`,
@@ -128,20 +136,36 @@ export class Link extends EventTarget {
         break;
       }
       case 'expired':
+        this.standing = false;
         if (this.state === 'offering') this.emit('expired');
         break;
-      case 'peer':
-        this.state = 'pairing';
-        this.emit('pairing');
-        this.#armHandshakeTimer();
-        this.hs = new Handshake(HOST, { room: this.room, via: m.via, secret: m.via === 'code' ? this.digits : this.linkKey });
+      case 'peer': {
+        // Someone used our code. It wins even if we were sending off theirs.
+        if (!this.standing) break;
+        const secret = m.via === 'code' ? this.digits : this.linkKey;
+        this.joining = false;
+        this.#spendSecrets();
+        this.#shake(HOST, m.via, secret);
         this.#sayHandshake(this.hs.commit());
         break;
-      case 'joined':
+      }
+      case 'joined': {
+        if (!this.joining || !this.secret) {
+          // Too late: we had given up waiting. Our own code went when this was accepted.
+          if (this.state === 'offering') {
+            this.standing = false;
+            this.#tell({ t: 'leave' });
+            this.emit('expired');
+          }
+          break;
+        }
+        const { via, secret } = this;
         this.room = m.room;
         this.token = m.token;
-        this.hs = new Handshake(JOIN, { room: m.room, via: this.via, secret: this.secret });
+        this.#spendSecrets();
+        this.#shake(JOIN, via, secret);
         break;
+      }
       case 'nope':
         this.#fail('nope');
         break;
@@ -179,6 +203,23 @@ export class Link extends EventTarget {
         clearTimeout(this.beatWait);
         break;
     }
+  }
+
+  /**
+   * A code or key goes into one handshake and is then forgotten, so a dishonest
+   * server can't replay a message to get a second guess at it.
+   */
+  #spendSecrets() {
+    this.standing = false;
+    this.secret = this.digits = this.linkKey = null;
+  }
+
+  #shake(role, via, secret) {
+    this.role = role;
+    this.state = 'pairing';
+    this.hs = new Handshake(role, { room: this.room, via, secret });
+    this.#armHandshakeTimer();
+    this.emit('pairing');
   }
 
   #sayHandshake(msg) {
@@ -219,7 +260,7 @@ export class Link extends EventTarget {
     this.out = { relay: new Sealer(k['relay' + mine]), local: new Sealer(k['direct' + mine]) };
     this.in = { relay: new Opener(k['relay' + theirs]), local: new Opener(k['direct' + theirs]) };
     this.pictures = checkPictures(k.check);
-    this.hs = this.secret = this.digits = this.linkKey = null;
+    this.hs = null;
     this.state = 'paired';
     this.peerHere = true;
     this.emit('paired', { pictures: this.pictures });
@@ -231,9 +272,12 @@ export class Link extends EventTarget {
     clearTimeout(this.pairTimer);
     this.hs = null;
     this.onReady = null; // a reconnect must not try the same code again
-    this.state = 'idle';
-    this.#tell({ t: 'leave' });
-    this.emit('failed', { why });
+    this.secret = null;
+    // When their code is refused, ours is still on screen and still good.
+    this.state = this.standing ? 'offering' : 'idle';
+    if (!this.standing) this.#tell({ t: 'leave' });
+    this.emit('failed', { why, joining: this.joining, standing: this.standing });
+    this.joining = false;
   }
 
   #end(why) {

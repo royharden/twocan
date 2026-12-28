@@ -110,12 +110,15 @@ export function attachRooms(server, options = {}) {
     },
 
     join(ws, m) {
-      if (ws.room) return;
+      // Already taken: the other person typed this device's code a moment sooner.
+      if (ws.room?.paired) return;
       const byCode = typeof m.plate === 'string';
       if (!limiter.allow('join ' + ws.addr, cfg.joinsPerMinute)) return send(ws, { t: 'slow' });
       if (byCode && !limiter.allow('codes', cfg.codeJoinsPerMinute)) return send(ws, { t: 'slow' });
       const room = byCode ? plates.get(m.plate) : rooms.get(m.room);
-      if (!room || room.paired) return send(ws, { t: 'nope' });
+      // A refusal leaves this device's own code standing.
+      if (!room || room.paired || room === ws.room) return send(ws, { t: 'nope' });
+      if (ws.room) closeRoom(ws.room);
       // One try per code: from here on nobody else can use it, right or wrong.
       room.paired = true;
       freePlate(room);

@@ -14,7 +14,6 @@ const TYPES = {
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
-const PAGES = new Set(['/', '/connect']);
 
 function headers(host, secure) {
   return {
@@ -49,13 +48,18 @@ export function start({ port = 3000, hosted = false, ...options } = {}) {
   const server = createServer((req, res) => {
     const path = req.url.split(/[?#]/)[0];
     if (path === '/healthz') return res.end('ok');
-    const name = PAGES.has(path) ? '/index.html' : path;
+    const name = path === '/' ? '/index.html' : path;
     const body = files.get(name);
     const host = /^[\w.:[\]-]+$/.test(req.headers.host || '') ? req.headers.host : 'invalid';
     const base = headers(host, hosted && req.headers['x-forwarded-proto'] === 'https');
+    if (path === '/connect') {
+      // The old address for typing a code. That is on the main page now.
+      res.writeHead(302, { ...base, location: '/' });
+      return res.end();
+    }
     if (!body || (req.method !== 'GET' && req.method !== 'HEAD')) {
       res.writeHead(404, { ...base, 'content-type': 'text/plain; charset=utf-8' });
-      return res.end('Nothing here. Try / or /connect');
+      return res.end('Nothing here. Try /');
     }
     const forever = /-[A-Z0-9]{8}\.\w+$/.test(name); // built files carry a hash in their name
     res.writeHead(200, {
