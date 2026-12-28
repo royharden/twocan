@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="description" content="Pass text and files between two of your devices, directly over your local network when it can.">
+<meta name="theme-color" content="#e4ebed" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10191f" media="(prefers-color-scheme: dark)">
+<title>Twocan</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/%CSS%">
+<script type="module" src="/%JS%"></script>
+</head>
+<body>
+<header class="top">
+  <a class="mark" href="/"><img src="/icon.svg" alt="" width="28" height="28">Twocan</a>
+  <a class="toplink" id="swap" href="/connect">Enter a code</a>
+</header>
+
+<main>
+  <noscript><p class="notice">Twocan needs JavaScript, because the encryption happens in your browser.</p></noscript>
+
+  <section id="home" hidden>
+    <h1>Connect your other device</h1>
+    <p class="notice" id="home-note" role="status" hidden></p>
+    <div class="ways">
+      <div class="way scan">
+        <h2>Scan with a phone</h2>
+        <div id="qr" class="qr" role="img" aria-label="QR code that connects another device"></div>
+        <p class="small">Point the camera at it and open the link.</p>
+      </div>
+      <div class="way type">
+        <h2>Or type the code</h2>
+        <p class="goto">On the other device, go to<br><strong id="connect-url"></strong></p>
+        <p class="code" id="code" aria-live="polite" aria-label="Pairing code"><span>···</span><span>···</span></p>
+        <div class="fuse" aria-hidden="true"><i id="fuse"></i></div>
+        <p class="small" id="countdown">Getting a code…</p>
+      </div>
+    </div>
+    <div class="paused" id="paused" hidden>
+      <p>The last code has run out.</p>
+      <button class="primary" id="fresh">Show a new code</button>
+    </div>
+    <details class="plain">
+      <summary>What can the server see?</summary>
+      <p>Not what you send. Text, files and file names are encrypted on this device and can only be opened by the other one.</p>
+      <p>When both devices are on the same network, everything goes straight between them. When they aren’t, it passes through the server still encrypted, and the page tells you so.</p>
+      <p>The server does see that two devices paired, their internet addresses, and roughly how much passed through it. It also delivers this page, so whoever runs the server has to be someone you trust.</p>
+    </details>
+  </section>
+
+  <section id="connect" hidden>
+    <h1>Type the code from your other device</h1>
+    <form id="code-form" novalidate>
+      <label for="code-input" class="small">Six digits</label>
+      <input id="code-input" name="code" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="11" placeholder="000 000" aria-describedby="connect-note">
+      <button class="primary" type="submit">Connect</button>
+    </form>
+    <p class="notice" id="connect-note" role="alert" hidden></p>
+    <p class="small">Open <strong id="home-url"></strong> on the other device to get a code. Each one works once, for two minutes.</p>
+  </section>
+
+  <section id="pairing" class="centred" hidden>
+    <h1>Connecting…</h1>
+    <p>Checking that both devices have the same code.</p>
+  </section>
+
+  <section id="paired" hidden>
+    <div class="line" id="line" data-path="checking">
+      <svg viewBox="0 0 640 120" aria-hidden="true">
+        <g class="string">
+          <path class="slack" d="M112 60 C 220 150, 420 150, 528 60"/>
+          <path class="taut" d="M112 60 L 528 60"/>
+          <g class="via"><path d="M112 60 Q 210 92 292 60 M348 60 Q 430 92 528 60"/><rect x="292" y="36" width="56" height="48" rx="6"/><path class="slots" d="M303 52h34M303 68h34"/></g>
+        </g>
+        <g class="can"><path d="M36 26h72a5 9 0 0 1 5 9v50a5 9 0 0 1-5 9H36z"/><path class="rib" d="M54 26v68M92 26v68"/></g>
+        <g class="can"><path d="M604 26h-72a5 9 0 0 0-5 9v50a5 9 0 0 0 5 9h72z"/><path class="rib" d="M586 26v68M548 26v68"/></g>
+      </svg>
+      <h1 id="path-title" aria-live="polite"></h1>
+      <p id="path-text"></p>
+      <p class="actions">
+        <button class="text" id="try-local" hidden>Look for a local connection again</button>
+      </p>
+    </div>
+
+    <div class="settings">
+      <label class="switch"><input type="checkbox" id="local-only"><span>Only send over the local network</span></label>
+      <p class="small" id="local-note" hidden></p>
+    </div>
+
+    <form id="composer">
+      <label for="text" class="hide">Text to send</label>
+      <textarea id="text" rows="4" placeholder="Type or paste something to send"></textarea>
+      <div class="row">
+        <button class="primary" type="submit" id="send">Send text</button>
+        <button type="button" id="paste-send">Send my clipboard</button>
+        <button type="button" id="pick">Send files</button>
+        <input type="file" id="files" multiple hidden>
+      </div>
+      <p class="small drop-hint">You can also drop files anywhere on this page.</p>
+    </form>
+
+    <ul id="feed" aria-live="polite" aria-label="Sent and received"></ul>
+
+    <details class="plain" id="proof">
+      <summary>Check this connection</summary>
+      <p>Both devices should show these four pictures. If they differ, disconnect: something is sitting between them.</p>
+      <p class="pictures" id="pictures"></p>
+      <dl id="route-facts"></dl>
+    </details>
+    <p><button class="text danger" id="leave">Disconnect</button></p>
+  </section>
+
+  <section id="ended" class="centred" hidden>
+    <h1 id="ended-title">Disconnected</h1>
+    <p id="ended-text"></p>
+    <p><a class="button primary" id="again" href="/">Connect again</a></p>
+  </section>
+</main>
+<div class="dropzone" id="dropzone" hidden><p>Drop to send</p></div>
+</body>
+</html>
