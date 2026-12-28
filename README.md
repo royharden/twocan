@@ -3,6 +3,8 @@
 Pass text and files between two devices. Open the home page on one and scan its QR code with
 the other, or open `/connect` there and type the six digits. Both are on screen together.
 
+Live at https://twocan-production.up.railway.app
+
 When the devices are on the same network, what you send goes straight from one to the other.
 When they can't reach each other, it goes through the server, still encrypted, and the page
 says so. Tick **Only send over the local network** to rule the server out for content.
