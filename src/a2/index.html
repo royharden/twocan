@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="description" content="Pass text and files between two of your devices, directly over your local network when it can.">
+<meta name="theme-color" content="#f3f4ef">
+<title>Twocan</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/%CSS%">
+<script type="module" src="/%JS%"></script>
+</head>
+<body data-state="home">
+<div class="press" id="press" aria-hidden="true">
+  <canvas class="plate"></canvas>
+  <canvas class="plate"></canvas>
+  <p class="stamp" id="stamp" hidden></p>
+</div>
+
+<main>
+  <noscript><p class="notice">Twocan needs JavaScript, because the encryption happens in your browser.</p></noscript>
+
+  <section id="home" hidden>
+    <div class="intro">
+      <h1>Connect two devices</h1>
+      <p class="lead">Open <strong id="address"></strong> on both. Then use the code from either one. Once they’re connected, both can send and receive.</p>
+    </div>
+    <div class="way mine" id="mine">
+      <h2>This device’s code</h2>
+      <p class="notice" id="mine-note" role="status" hidden></p>
+      <div class="offer">
+        <div id="qr" class="qr" role="img" aria-label="QR code that connects another device"></div>
+        <div class="digits">
+          <p class="small">Scan it with the other device, or type this there:</p>
+          <p class="code" id="code" aria-live="polite" aria-label="Pairing code"><span>···</span><span>···</span></p>
+          <div class="fuse" aria-hidden="true"><i id="fuse"></i></div>
+          <p class="small" id="countdown">Getting a code…</p>
+          <button id="fresh" type="button" hidden>Show a new code</button>
+        </div>
+      </div>
+    </div>
+    <form class="way theirs" id="code-form" novalidate>
+      <h2><label for="code-input">Type the other device’s code</label></h2>
+      <div class="entry">
+        <input id="code-input" name="code" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="11" placeholder="000 000" aria-describedby="type-note">
+        <button class="primary" type="submit" id="connect">Connect</button>
+      </div>
+      <p class="notice" id="type-note" role="alert" hidden></p>
+    </form>
+    <details class="plain facts">
+      <summary>What can the server see?</summary>
+      %SERVER_SEES%
+    </details>
+  </section>
+
+  <section id="pairing" class="centred" hidden>
+    <h1>Connecting…</h1>
+    <p>Checking that both devices have the same code.</p>
+  </section>
+
+  <section id="paired" hidden>
+    <div class="line" id="line" data-path="checking">
+      <h1 id="path-title" aria-live="polite"></h1>
+      <p id="path-text"></p>
+      <button class="text" id="try-local" hidden>Look for a local connection again</button>
+      <label class="switch"><input type="checkbox" id="local-only"><span>Only send over the local network</span></label>
+      <p class="small" id="local-note" hidden></p>
+    </div>
+
+    <div class="desk">
+      <form id="composer">
+        <label for="text" class="hide">Text to send</label>
+        <textarea id="text" rows="4" placeholder="Type or paste something to send"></textarea>
+        <div class="row">
+          <button class="primary" type="submit" id="send">Send text</button>
+          <button type="button" id="pick">Send files</button>
+          <button type="button" id="paste-send">Send my clipboard</button>
+          <input type="file" id="files" multiple hidden>
+        </div>
+        <p class="small drop-hint">You can also drop files anywhere on this page.</p>
+      </form>
+
+      <ul id="feed" aria-live="polite" aria-label="Sent and received"></ul>
+
+      <details class="facts" id="proof">
+        <summary>Check this connection</summary>
+        <p>Both devices should show these four pictures. If they differ, disconnect: something is sitting between them.</p>
+        <p class="pictures" id="pictures"></p>
+        <dl id="route-facts"></dl>
+      </details>
+      <p><button class="text danger" id="leave">Disconnect</button></p>
+    </div>
+  </section>
+
+  <section id="ended" class="centred" hidden>
+    <h1 id="ended-title">Disconnected</h1>
+    <p id="ended-text"></p>
+    <p><a class="button primary" id="again" href="/a2">Connect again</a></p>
+  </section>
+</main>
+<div class="dropzone" id="dropzone" hidden><p>Drop to send</p></div>
+</body>
+</html>

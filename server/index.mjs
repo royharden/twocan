@@ -48,14 +48,18 @@ export function start({ port = 3000, hosted = false, ...options } = {}) {
   const server = createServer((req, res) => {
     const path = req.url.split(/[?#]/)[0];
     if (path === '/healthz') return res.end('ok');
-    const design = /^\/b[1-6]\/?$/.test(path) ? path.replace(/\/$/, '') + '.html' : null;
-    const name = design || (path === '/' ? '/index.html' : path);
+    const version = path.match(/^\/[ab]\d+(?=\/?$)/)?.[0]; // other designs of the page: /a1, /b1 and so on
+    const name = path === '/' ? '/index.html' : version ? `${version}.html` : path;
     const body = files.get(name);
     const host = /^[\w.:[\]-]+$/.test(req.headers.host || '') ? req.headers.host : 'invalid';
     const base = headers(host, hosted && req.headers['x-forwarded-proto'] === 'https');
     if (path === '/connect') {
       // The old address for typing a code. That is on the main page now.
       res.writeHead(302, { ...base, location: '/' });
+      return res.end();
+    }
+    if (body && version && path !== version) {
+      res.writeHead(302, { ...base, location: version }); // /a1/ is /a1
       return res.end();
     }
     if (!body || (req.method !== 'GET' && req.method !== 'HEAD')) {

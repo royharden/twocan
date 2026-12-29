@@ -1,12 +1,15 @@
 // Two separate browser sessions using the real pages.
 //   npm run e2e                                    starts its own server
 //   BASE_URL=https://… node test/e2e.mjs           tests a deployed copy
+//   PAGE=/a1                                       tests another design of the page
 //   CHROME=/path/to/chrome                         uses that browser
 //   MDNS=off                                       lets the browser show its private address,
 //                                                  for machines with no mDNS (containers, CI)
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { start } from '../server/index.mjs';
 
@@ -28,6 +31,8 @@ const DESK = { viewport: { width: 1280, height: 860 } };
 
 const app = remote ? null : await start({ port: 0, joinsPerMinute: 100 });
 const base = remote || `http://localhost:${app.port}`;
+const look = process.env.PAGE || '/';
+const page0 = base + look;
 // Two browser processes, so nothing is shared between the "devices".
 const [one, two] = await Promise.all([launch(), launch()]);
 const deaf = await launch(['--force-webrtc-ip-handling-policy=disable_non_proxied_udp']);
@@ -53,13 +58,13 @@ const route = (page, want) => page.waitForSelector(`#line[data-path="${want}"]`,
 const row = (page, dir, text) => page.locator(`#feed li.${dir}`, { hasText: text });
 
 async function byCode(a, b) {
-  await a.goto(base);
-  await b.goto(base);
+  await a.goto(page0);
+  await b.goto(page0);
   await typeCode(b, await code(a));
   await paired(a, b);
 }
 async function byQr(a, b) {
-  await a.goto(base);
+  await a.goto(page0);
   await code(a);
   const url = new URL(await a.getAttribute('#qr', 'data-url'));
   await b.goto(`${base}${url.pathname}${url.hash}`);
@@ -71,8 +76,15 @@ async function sendText(from, to, text) {
   await row(to, 'in', text).waitFor();
   await row(from, 'out', text).getByText('Delivered').waitFor();
 }
+// Picked from disk, as a person would. Handing the browser the bytes takes 25 times their size in memory.
+const desktop = mkdtempSync(join(tmpdir(), 'twocan-'));
+process.on('exit', () => rmSync(desktop, { recursive: true, force: true }));
+async function pick(page, name, body) {
+  writeFileSync(join(desktop, name), body);
+  await page.setInputFiles('#files', join(desktop, name));
+}
 async function sendFile(from, to, name, body) {
-  await from.setInputFiles('#files', { name, mimeType: 'application/octet-stream', buffer: body });
+  await pick(from, name, body);
   const got = row(to, 'in', name);
   await got.getByText('Save file').waitFor({ timeout: 60000 });
   const [dl] = await Promise.all([to.waitForEvent('download'), got.getByText('Save file').click()]);
@@ -100,7 +112,7 @@ const expectLocal = process.env.EXPECT_LOCAL !== 'no';
 
 run('the main page shows the QR, the code and the box for the other code', async () => {
   for (const [kind, page] of [['desktop', await desk()], ['phone', await phone()]]) {
-    await page.goto(base);
+    await page.goto(page0);
     await code(page);
     assert.ok(await page.locator('#qr svg').isVisible());
     assert.ok(await page.locator('#code').isVisible());
@@ -124,7 +136,7 @@ for (const [how, pairUp] of [['code', byCode], ['QR link', byQr]]) {
     if (expectLocal) assert.equal(path, 'local');
     await route(b, path);
     assert.equal(await a.locator('#pictures').textContent(), await b.locator('#pictures').textContent());
-    assert.equal(b.url(), `${base}/`, 'the key is still in the address bar');
+    assert.equal(b.url(), page0, 'the key is still in the address bar');
     await sendText(a, b, 'hello from the computer\n<b>not html</b> 你好 🎈');
     await sendText(b, a, 'hello from the phone');
     await sendFile(a, b, 'big file.bin', randomBytes(3_000_000));
@@ -172,8 +184,8 @@ run('when no direct path exists it says so and goes through the server', async (
 
 run('a wrong code is refused and burns the code', async () => {
   const [a, b] = [await desk(), await phone()];
-  await a.goto(base);
-  await b.goto(base);
+  await a.goto(page0);
+  await b.goto(page0);
   const right = await code(a);
   const wrong = right.slice(0, 5) + ((Number(right[5]) + 1) % 10);
   await typeCode(b, wrong);
@@ -197,8 +209,8 @@ run('a wrong code is refused and burns the code', async () => {
 
 run('either device can type the other one\'s code', async () => {
   const [a, b] = [await desk(), await phone()];
-  await a.goto(base);
-  await b.goto(base);
+  await a.goto(page0);
+  await b.goto(page0);
   await typeCode(a, await code(b));
   await paired(a, b);
   await sendText(a, b, 'the computer typed it');
@@ -209,8 +221,8 @@ run('either device can type the other one\'s code', async () => {
 
 run('both people typing at the same moment still connects', async () => {
   const [a, b] = [await desk(), await phone()];
-  await a.goto(base);
-  await b.goto(base);
+  await a.goto(page0);
+  await b.goto(page0);
   const [ca, cb] = [await code(a), await code(b)];
   await Promise.all([a.fill('#code-input', cb), b.fill('#code-input', ca)]);
   await paired(a, b);
@@ -222,8 +234,8 @@ run('both people typing at the same moment still connects', async () => {
 
 run('typing your own code or a dead one leaves your code alone', async () => {
   const [a, b] = [await desk(), await phone()];
-  await a.goto(base);
-  await b.goto(base);
+  await a.goto(page0);
+  await b.goto(page0);
   const mine = await code(a);
   await typeCode(a, mine);
   await a.getByText('this device’s own code').waitFor();
@@ -244,11 +256,51 @@ run('typing your own code or a dead one leaves your code alone', async () => {
   await b.close();
 });
 
-run('the old /connect address leads to the main page', async () => {
+if (look === '/') for (const v of ['/a1', '/a2', '/a3']) {
+  run(`the design at ${v} has its first screen in order, and its QR leads back to it`, async () => {
+    const [a, b] = [await desk(), await phone()];
+    for (const page of [a, b]) {
+      await page.goto(base + v);
+      await code(page);
+      const { below, wide } = await page.evaluate(() => ({
+        below: document.getElementById('qr').getBoundingClientRect().bottom - innerHeight,
+        wide: document.documentElement.scrollWidth - innerWidth,
+      }));
+      assert.ok(below <= 0, `the QR runs ${below} pixels past the first screen`);
+      assert.ok(wide <= 0, `it scrolls sideways by ${wide}`);
+    }
+    const url = new URL(await a.getAttribute('#qr', 'data-url'));
+    assert.equal(url.pathname, v);
+    await b.goto('about:blank');
+    await b.goto(`${base}${v}${url.hash}`);
+    await paired(a, b);
+    assert.equal(b.url(), base + v);
+    await sendText(a, b, `hello from ${v}`);
+    await a.close();
+    await b.close();
+  });
+}
+
+if (look === '/') run('devices on different designs still connect', async () => {
+  for (const [x, y] of [['/', '/a1'], ['/a2', '/a3']]) {
+    const [a, b] = [await desk(), await phone()];
+    await a.goto(base + x);
+    await b.goto(base + y);
+    await typeCode(b, await code(a));
+    await paired(a, b);
+    assert.equal(await a.locator('#pictures').textContent(), await b.locator('#pictures').textContent());
+    await sendText(a, b, `${x} to ${y}`);
+    await sendText(b, a, `${y} to ${x}`);
+    await a.close();
+    await b.close();
+  }
+});
+
+if (look === '/') run('the old /connect address leads to the main page', async () => {
   const [a, b] = [await desk(), await phone()];
   await b.goto(`${base}/connect`);
   assert.equal(b.url(), `${base}/`);
-  await a.goto(base);
+  await a.goto(page0);
   await code(a);
   const url = new URL(await a.getAttribute('#qr', 'data-url'));
   await b.goto('about:blank');
@@ -260,13 +312,13 @@ run('the old /connect address leads to the main page', async () => {
 
 run('a code cannot be used twice', async () => {
   const [a, b, c] = [await desk(), await phone(), await phone()];
-  await a.goto(base);
-  await b.goto(base);
+  await a.goto(page0);
+  await b.goto(page0);
   const digits = await code(a);
   const url = new URL(await a.getAttribute('#qr', 'data-url'));
   await typeCode(b, digits);
   await paired(a, b);
-  await c.goto(base);
+  await c.goto(page0);
   await typeCode(c, digits);
   await c.getByText('That code has run out, has been used').waitFor();
   await c.goto('about:blank');
@@ -277,7 +329,7 @@ run('a code cannot be used twice', async () => {
 
 run('an expired code is refused and a fresh one appears', async () => {
   const quick = remote ? null : await start({ port: 0, codeTtlMs: 2500 });
-  const at = remote || `http://localhost:${quick.port}`;
+  const at = `${remote || `http://localhost:${quick.port}`}${look}`;
   const [a, b] = [await desk(), await phone()];
   await a.goto(at);
   await b.goto(at);
@@ -289,7 +341,7 @@ run('an expired code is refused and a fresh one appears', async () => {
     return /^\d{6}$/.test(t) && t !== o;
   }, old, { timeout: 130000 });
   await b.goto('about:blank');
-  await b.goto(`${at}${oldUrl.pathname}${oldUrl.hash}`);
+  await b.goto(`${at}${oldUrl.hash}`);
   await b.getByText('That code has run out').waitFor();
   if (old.slice(0, 2) !== (await code(a)).slice(0, 2)) {
     await typeCode(b, old);
@@ -306,8 +358,8 @@ if (!remote) {
     if (!expectLocal) return;
     const own = await start({ port: 0 });
     const [a, b] = [await desk(), await phone()];
-    await a.goto(`http://localhost:${own.port}`);
-    await b.goto(`http://localhost:${own.port}`);
+    await a.goto(`http://localhost:${own.port}${look}`);
+    await b.goto(`http://localhost:${own.port}${look}`);
     await typeCode(b, await code(a));
     await Promise.all([route(a, 'local'), route(b, 'local')]);
     await own.close();
@@ -321,7 +373,7 @@ if (!remote) {
 
   run('a device that drops off comes back by itself, mid-file too', async () => {
     const own = await start({ port: 0 });
-    const at = `http://localhost:${own.port}`;
+    const at = `http://localhost:${own.port}${look}`;
     const [a, b] = [await desk(), await device(deaf, PHONE)];
     await a.goto(at);
     await b.goto(at);
@@ -333,7 +385,7 @@ if (!remote) {
     await sendText(a, b, 'sent while you were away');
     await sendText(b, a, 'and I am back');
     const body = randomBytes(20_000_000);
-    await a.setInputFiles('#files', { name: 'cut.bin', mimeType: 'application/octet-stream', buffer: body });
+    await pick(a, 'cut.bin', body);
     await row(b, 'in', 'cut.bin').getByText('Receiving').waitFor();
     room.seats.join.ws?.terminate();
     // It must end in one of two honest ways: whole, or marked failed on the sender.
@@ -361,8 +413,8 @@ if (!remote) {
   });
 }
 
-// A deployed copy limits tries per address, so go gently there.
-const workers = remote ? 1 : 3;
+// WORKERS=1 also helps on a slow machine. A deployed copy limits tries per address, so go gently there.
+const workers = Number(process.env.WORKERS) || (remote ? 1 : 3);
 await Promise.all(Array.from({ length: workers }, async () => {
   while (steps.length) await steps.shift()();
 }));
