@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { writeBSeries } from './src/designs/b-series.mjs';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
@@ -23,5 +24,6 @@ const html = readFileSync('src/index.html', 'utf8')
   .replace('%JS%', pick(/^main-.*\.js$/))
   .replace('%CSS%', pick(/^style-.*\.css$/));
 writeFileSync('dist/index.html', html);
+writeBSeries(html);
 cpSync('src/icon.svg', 'dist/icon.svg');
 writeFileSync('dist/robots.txt', 'User-agent: *\nDisallow: /\n');
