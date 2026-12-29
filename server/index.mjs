@@ -48,7 +48,7 @@ export function start({ port = 3000, hosted = false, ...options } = {}) {
   const server = createServer((req, res) => {
     const path = req.url.split(/[?#]/)[0];
     if (path === '/healthz') return res.end('ok');
-    const design = /^\/b[123]\/?$/.test(path) ? path.replace(/\/$/, '') + '.html' : null;
+    const design = /^\/b[1-6]\/?$/.test(path) ? path.replace(/\/$/, '') + '.html' : null;
     const name = design || (path === '/' ? '/index.html' : path);
     const body = files.get(name);
     const host = /^[\w.:[\]-]+$/.test(req.headers.host || '') ? req.headers.host : 'invalid';

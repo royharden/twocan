@@ -15,7 +15,7 @@ const waitCode=async p=>{await p.waitForFunction(()=>/^\d{6}$/.test(document.que
 const shotRoot=process.env.SHOTS;
 if(shotRoot)mkdirSync(shotRoot,{recursive:true});
 try{
-  for (const id of ['b1','b2','b3']){
+  for (const id of (process.env.DESIGNS || 'b1,b2,b3,b4,b5,b6').split(',')){
     const desktop=await newPage(1440,900);
     const mobile=await newPage(390,844,true);
     const r=await desktop.goto(base+'/'+id);
@@ -31,6 +31,12 @@ try{
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       assert.ok(await page.evaluate(()=>document.querySelector('#qr').getBoundingClientRect().bottom<=innerHeight),id+' QR below fold');
       assert.ok(await page.locator('.b-hero h1').isVisible());
+      assert.equal(await page.locator('.b-preview nav a').count(),id==='b2'?6:5);
+      if (['b4','b5','b6'].includes(id)) {
+        assert.ok(await page.locator('.b-hero .b-diagram').isVisible());
+        const anim = await page.locator('.b-hero .b-diagram').evaluate(el=>el.getAnimations({subtree:true}).some(a=>a.playState==='running'));
+        assert.ok(anim, id+' signature motion is running');
+      }
       await page.locator('#home details.plain summary').click();
       assert.ok(await page.getByText('The server does see that two devices paired', {exact:false}).isVisible());
       await page.locator('#home details.plain summary').click();
@@ -38,7 +44,11 @@ try{
     if(shotRoot){
       // Visual QA copies use invented digits rather than recording a real pairing code or QR.
       await desktop.locator('#code').evaluate(e=>{e.children[0].textContent='123';e.children[1].textContent='456'});
-      await desktop.screenshot({path:shotRoot+'/'+id+'-desktop.png',fullPage:true,mask:[desktop.locator('#qr')],maskColor:'#eaf0f5'});
+      await desktop.locator('#qr svg').evaluate(e=>e.style.visibility='hidden');
+      await desktop.screenshot({path:shotRoot+'/'+id+'-desktop.png',fullPage:true});
+      await mobile.locator('#code').evaluate(e=>{e.children[0].textContent='123';e.children[1].textContent='456'});
+      await mobile.locator('#qr svg').evaluate(e=>e.style.visibility='hidden');
+      await mobile.screenshot({path:shotRoot+'/'+id+'-mobile.png',fullPage:true});
       // Keep real in-memory code available for functional test; no logging.
     }
     await mobile.locator('#code-input').fill(code);
@@ -60,6 +70,15 @@ try{
     await desktop.close();await mobile.close();
     console.log('PASS '+id+' desktop/mobile, six-digit pair, matched verification pictures, text and file transfer, disconnect');
   }
+  const reduced=await browser.newContext({reducedMotion:'reduce',viewport:{width:390,height:844}});
+  const rp=await reduced.newPage();
+  for(const id of ['b4','b5','b6']) {
+    await rp.goto(base+'/'+id);
+    await waitCode(rp);
+    assert.equal(await rp.locator('.b-diagram').evaluate(el=>el.getAnimations({subtree:true}).length),0);
+    assert.ok(await rp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await reduced.close();
   const original=await newPage(1280,860);await original.goto(base);assert.equal(await original.locator('body.b-series').count(),0);await original.close();
   assert.deepEqual(errors,[]);
   console.log('PASS original homepage remains unchanged');
