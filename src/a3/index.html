@@ -89,7 +89,13 @@
         </details>
         <p><button class="text" id="leave">Disconnect</button></p>
       </div>
-      <ul id="feed" aria-live="polite" aria-label="Sent and received"></ul>
+      <div class="inbox" id="inbox">
+        <div class="all" id="all" hidden>
+          <button class="primary" type="button" id="download-all">Download all</button>
+          <p class="small" id="all-note" role="status" hidden></p>
+        </div>
+        <ul id="feed" aria-live="polite" aria-label="Sent and received"></ul>
+      </div>
     </div>
   </section>
 

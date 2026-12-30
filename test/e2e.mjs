@@ -83,6 +83,39 @@ async function pick(page, name, body) {
   writeFileSync(join(desktop, name), body);
   await page.setInputFiles('#files', join(desktop, name));
 }
+/** A real drop from the desktop: the browser gets the paths, just as it does from a folder window. */
+async function drop(page, files) {
+  for (const [name, body] of files) writeFileSync(join(desktop, name), body);
+  const cdp = await page.context().newCDPSession(page);
+  const data = { items: [], files: files.map(([name]) => join(desktop, name)), dragOperationsMask: 1 };
+  const drag = (type) => cdp.send('Input.dispatchDragEvent', { type, x: 300, y: 300, data });
+  const zone = page.locator('#dropzone');
+  await drag('dragEnter');
+  // A hand holds still over the page for a moment, and the browser keeps reporting it until the drop.
+  // Without that, a page still settling after pairing can move under the pointer and lose the drop.
+  for (let i = 0; i < 10; i++) {
+    await drag('dragOver');
+    await page.waitForTimeout(50);
+  }
+  assert.ok(await zone.isVisible());
+  await drag('drop');
+  await zone.waitFor({ state: 'hidden' });
+}
+/** Runs something and returns every file it downloads, once that many are in. */
+async function downloads(page, count, act) {
+  const got = [];
+  const add = (d) => got.push(d);
+  page.on('download', add);
+  await act();
+  for (let i = 0; i < 100 && got.length < count; i++) await page.waitForTimeout(100);
+  await page.waitForTimeout(700); // time for one too many to show up
+  page.off('download', add);
+  return Promise.all(got.map(async (d) => [d.suggestedFilename(), readFileSync(await d.path())]));
+}
+const same = (got, want) => {
+  assert.deepEqual(got.map(([n]) => n).sort(), want.map(([n]) => n).sort());
+  for (const [name, body] of want) assert.ok(got.find(([n]) => n === name)[1].equals(body), `${name} arrived changed`);
+};
 async function sendFile(from, to, name, body) {
   await pick(from, name, body);
   const got = row(to, 'in', name);
@@ -107,6 +140,7 @@ const steps = [];
 const run = (name, fn) => only && !name.includes(only) ? null : steps.push(() => step(name, fn));
 
 const desk = () => device(one, DESK);
+const desk2 = () => device(two, DESK);
 const phone = () => device(two, PHONE);
 const expectLocal = process.env.EXPECT_LOCAL !== 'no';
 
@@ -152,6 +186,67 @@ for (const [how, pairUp] of [['code', byCode], ['QR link', byQr]]) {
     await b.close();
   });
 }
+
+run('twenty dropped files arrive, and Download all leaves out the ones already saved', async () => {
+  const [a, b] = [await desk(), await desk2()];
+  await byCode(a, b);
+  const all = b.locator('#download-all');
+  const batch = (n, from = 1) => Array.from({ length: n }, (_, i) => [`photo ${i + from}.jpg`, randomBytes(50_000 + i * 40_000)]);
+  const first = batch(20);
+  await drop(a, first);
+  await all.getByText('Download all (20)').waitFor({ timeout: 60000 });
+  await a.waitForFunction(() => document.querySelectorAll('#feed li.out .head').length === 20 && ![...document.querySelectorAll('#feed .who')].some((w) => !w.textContent.startsWith('Delivered')));
+  await shot(b, 'download-all-before');
+
+  // Two saved singly first: the button takes the other eighteen.
+  for (const name of ['photo 3.jpg', 'photo 20.jpg']) {
+    const line = b.locator('#feed li.in').filter({ has: b.getByText(name, { exact: true }) });
+    same(await downloads(b, 1, () => line.getByText('Save file').click()), first.filter(([n]) => n === name));
+    await line.getByText('Downloaded').waitFor();
+  }
+  await all.getByText('Download all (18)').waitFor();
+  await shot(b, 'download-all-some-saved');
+  same(await downloads(b, 18, () => all.click()), first.filter(([n]) => !['photo 3.jpg', 'photo 20.jpg'].includes(n)));
+  await all.getByText('Download all 20 again').waitFor();
+  assert.equal(await b.locator('#feed .saved').count(), 20);
+
+  // More arrive while the first lot is still listed: only the new ones.
+  const more = batch(5, 21);
+  await drop(a, more);
+  await all.getByText('Download all (5)').waitFor({ timeout: 30000 });
+  same(await downloads(b, 5, () => all.click()), more);
+  await all.getByText('Download all 25 again').waitFor();
+  await shot(b, 'download-all-after');
+  same(await downloads(b, 25, () => all.click()), [...first, ...more]);
+
+  // It is still there after the other device leaves, and goes once the list is empty.
+  await a.click('#leave');
+  await b.waitForSelector('#ended:not([hidden])');
+  await shot(b, 'download-all-ended');
+  same(await downloads(b, 25, () => all.click()), [...first, ...more]);
+  while (await b.locator('#feed li.in').count() > 1) await b.locator('#feed li.in').first().getByText('Clear', { exact: true }).click();
+  assert.equal(await all.isVisible(), false);
+  await a.close();
+  await b.close();
+});
+
+run('on an iPhone the button saves one file per tap', async () => {
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1';
+  const [a, b] = [await desk(), await device(two, { ...PHONE, userAgent: iphone })];
+  await byCode(a, b);
+  const files = [1, 2, 3].map((n) => [`note ${n}.txt`, randomBytes(2000)]);
+  await drop(a, files);
+  const next = b.locator('#download-all');
+  for (const [i, file] of files.entries()) {
+    await next.getByText(`Download next (${3 - i} left)`).waitFor({ timeout: 30000 });
+    same(await downloads(b, 1, () => next.click()), [file]);
+  }
+  await next.getByText('All downloaded').waitFor();
+  assert.ok(await next.isDisabled());
+  await shot(b, 'download-next-phone');
+  await a.close();
+  await b.close();
+});
 
 run('when no direct path exists it says so and goes through the server', async () => {
   const [a, b] = [await desk(), await device(deaf, PHONE)];

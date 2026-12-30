@@ -75,6 +75,10 @@ standard's published test vectors. Nobody independent has audited how it is put 
   server.
 - Rooms live in the server's memory, so run one copy of it. A restart ends pairings that go
   through the server.
+- **Download all** saves each file separately, and leaves out the ones already downloaded. The browser
+  may ask once to allow several downloads. A page can't see whether a download went through, so every
+  file can be saved again while it is listed. iPhones and iPads don't take a run of downloads from
+  one tap, so there the button saves the next file each time.
 - Received text clears after 2 minutes and files after 10, unless you press Keep.
 
 ## Run it on your own network, with no internet

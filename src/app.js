@@ -9,6 +9,7 @@ const $ = (id) => document.getElementById(id);
 const MAX_OFFERS = 10; // stop minting codes after about 20 minutes with nobody joining
 const CLEAR_TEXT_MS = 2 * 60_000;
 const CLEAR_FILE_MS = 10 * 60_000;
+const DOWNLOAD_GAP_MS = 300; // Chrome drops some when more than ten downloads start together
 
 let link;
 let transfers;
@@ -66,6 +67,7 @@ export function start(withLook = {}) {
     nextOffer();
   };
   setupTyping();
+  $('download-all').onclick = downloadAll;
 
   // A scanned QR code lands here with the room and key after the #.
   const m = location.hash.match(/^#([\w-]{20,24})\.([\w-]{20,24})$/);
@@ -422,6 +424,7 @@ function showItem(item) {
   if (item.state === 'done' && !out) arrived(item, row, foot);
   if (foot.childNodes.length) parts.push(foot);
   li.replaceChildren(...parts);
+  showAll();
 }
 
 function arrived(item, row, foot) {
@@ -436,6 +439,16 @@ function arrived(item, row, foot) {
     // Always download, never open: a received file can't run as part of this page.
     url = URL.createObjectURL(new Blob([item.blob], { type: 'application/octet-stream' }));
     const a = Object.assign(el('a', 'button primary', 'Save file'), { href: url, download: item.name || 'file' });
+    // The browser doesn't say whether a download went through, so a file can always be saved again.
+    a.onclick = () => {
+      if (item.saved) return;
+      item.saved = true;
+      a.textContent = 'Save again';
+      a.classList.remove('primary');
+      a.after(el('span', 'small saved', 'Downloaded'));
+      showAll();
+    };
+    row.save = a;
     foot.append(a);
   }
   const clears = Date.now() + (item.type === 'text' ? CLEAR_TEXT_MS : CLEAR_FILE_MS);
@@ -448,6 +461,7 @@ function arrived(item, row, foot) {
     item.text = '';
     rows.delete(item);
     row.li.remove();
+    showAll();
   };
   function tick() {
     const left = clears - Date.now();
@@ -461,6 +475,47 @@ function arrived(item, row, foot) {
     keep.remove();
   }, 'text');
   foot.append(button('Clear', remove), label, keep);
+}
+
+// iPhones and iPads don't take a run of downloads from one tap, so there each tap saves the next
+// file. An iPad calls itself a Mac, but no Mac has a touch screen.
+const oneByOne = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let batch = null; // how far along Download all is, while it runs
+
+/** Files that have arrived and are still listed: the ones not saved yet, or all of them. */
+function toDownload() {
+  const files = [...rows].filter(([item, row]) => row.save && item.state === 'done');
+  const fresh = files.filter(([item]) => !item.saved);
+  return { count: files.length, fresh: fresh.length, files: fresh.length ? fresh : files };
+}
+
+function showAll() {
+  const { count, fresh } = toDownload();
+  let label;
+  if (batch) label = `Downloading ${batch.at} of ${batch.of}…`;
+  else if (oneByOne) label = fresh ? `Download next (${fresh} left)` : 'All downloaded';
+  else label = fresh ? `Download all (${fresh})` : `Download all ${count} again`;
+  const b = $('download-all');
+  b.textContent = label;
+  b.disabled = Boolean(batch) || (oneByOne && !fresh);
+  b.classList.toggle('primary', Boolean(batch) || fresh > 0);
+  $('all').hidden = !batch && count < 2;
+}
+
+async function downloadAll() {
+  if (batch) return;
+  const { files } = toDownload();
+  if (oneByOne) return files[0]?.[1].save.click();
+  batch = { at: 0, of: files.length };
+  if (files.length > 1) note('all-note', 'If your browser asks, let this site download several files.');
+  for (const [item, row] of files) {
+    batch.at += 1;
+    showAll();
+    if (rows.has(item)) row.save.click(); // it may have been cleared meanwhile
+    if (batch.at < batch.of) await new Promise((r) => setTimeout(r, DOWNLOAD_GAP_MS));
+  }
+  batch = null;
+  showAll();
 }
 
 async function copy(text) {
@@ -489,7 +544,7 @@ function showEnded(why) {
   }[why] || '';
   show('ended');
   // Leave what arrived on screen: it may not have been copied or saved yet.
-  if (got) $('ended').append($('feed'));
+  if (got) $('ended').append($('inbox'));
 }
 
 // -------------------------------------------------------- coming and going

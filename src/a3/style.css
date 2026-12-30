@@ -98,6 +98,8 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 .switch input:checked::after { translate: 20px 0; background: var(--on-string); }
 .desk { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 56px; margin-top: 30px; align-items: start; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 12px; }
+.inbox { text-align: left; }
+.all { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 16px; }
 #feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; text-align: left; }
 #feed:empty { display: none; }
 #feed li { display: grid; gap: 10px; padding: 18px 24px 20px; border-radius: 28px; background: var(--card); }
@@ -115,7 +117,7 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 #feed progress::-webkit-progress-value { background: var(--string); }
 #feed progress::-moz-progress-bar { background: var(--string); }
 #feed .bad { color: var(--ink); font-weight: 550; }
-#ended #feed { max-width: 640px; margin: 34px auto 0; }
+#ended .inbox { max-width: 640px; margin: 34px auto 0; }
 .pictures { display: flex; flex-wrap: wrap; gap: 6px 26px; font-size: 2.5rem; line-height: 1.2; }
 .pictures span { display: grid; justify-items: center; }
 .pictures small { font-size: 1rem; color: var(--soft); }
@@ -150,8 +152,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .line .loom { height: 20dvh; margin-bottom: 26px; }
   .desk { grid-template-columns: 1fr; gap: 24px; margin-top: 18px; }
   /* what arrived sits right under the box, before the small print */
-  .desk > div { display: contents; }
-  #feed { order: 1; }
+  .desk > div:not(.inbox) { display: contents; }
+  .inbox { order: 1; }
   #proof { order: 2; margin-top: 0; }
   .desk > div > p { order: 3; }
   .row button { flex: 1 1 auto; }
