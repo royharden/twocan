@@ -31,7 +31,30 @@ test('each design has its own address', { skip: !existsSync(at('dist/index.html'
     const slash = await get(`/${v}/`);
     assert.equal(slash.headers.get('location'), `/${v}`);
   }
-  assert.equal((await get('/')).status, 200);
+  const home = await get('/');
+  assert.equal(home.status, 200);
+  const root = await home.text();
+  const a1 = await (await get('/a1')).text();
+  assert.match(root, /id="stage"/);
+  assert.match(root, /id="download-all"/);
+  assert.match(root, /id="again" href="\/"/);
+  assert.equal(root, a1.replace('id="again" href="/a1"', 'id="again" href="/"'));
+  const original = await get('/original');
+  assert.equal(original.status, 200);
+  const originalHtml = await original.text();
+  assert.match(originalHtml, /class="top"/);
+  assert.doesNotMatch(originalHtml, /id="stage"/);
+  assert.match(originalHtml, /id="again" href="\/original"/);
+  assert.equal((await get('/original/')).headers.get('location'), '/original');
+  for (const v of ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']) {
+    const page = await get(`/${v}`);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.match(html, /class="b-hero"/);
+    assert.doesNotMatch(html, /id="stage"/);
+    assert.match(html, /class="b-original" href="\/original"/);
+    assert.match(html, /id="download-all"/);
+  }
   assert.equal((await get('/a99')).status, 404);
   assert.equal((await get('/a1.js')).status, 404);
   await server.close();

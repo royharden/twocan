@@ -6,9 +6,10 @@ import { writeBSeries } from './src/designs/b-series.mjs';
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
 
-// The main page, then one page for each folder src/a1, src/a2 and so on. They all share src/app.js.
+// Preserve the original page and B-series base; A1 is the canonical homepage.
+// Each design still shares src/app.js. The root is emitted from the same A1 assets.
 const pages = [
-  { name: 'index', html: 'src/index.html', js: ['main', 'src/main.js'], css: ['style', 'src/style.css'] },
+  { name: 'original', html: 'src/index.html', js: ['main', 'src/main.js'], css: ['style', 'src/style.css'] },
   ...readdirSync('src').filter((f) => /^a\d+$/.test(f)).map((v) => (
     { name: v, html: `src/${v}/index.html`, js: [v, `src/${v}/look.js`], css: [v, `src/${v}/style.css`] }
   )),
@@ -37,8 +38,16 @@ for (const p of pages) {
     .replace('%JS%', from(p.js[1]))
     .replace('%CSS%', from(p.css[1]))
     .replace('%SERVER_SEES%', serverSees);
-  writeFileSync(`dist/${p.name}.html`, html);
-  if (p.name === 'index') writeBSeries(html); // /b1 to /b6 are the main page with another skin
+  if (p.name === 'original') {
+    writeBSeries(html); // /b1 to /b6 still use the original page, not A1's structure
+    writeFileSync('dist/original.html', html.replace('id="again" href="/"', 'id="again" href="/original"'));
+  } else {
+    writeFileSync(`dist/${p.name}.html`, html);
+    if (p.name === 'a1') {
+      // Pairing QR links use location.pathname; reconnect should stay on the entry route too.
+      writeFileSync('dist/index.html', html.replace('id="again" href="/a1"', 'id="again" href="/"'));
+    }
+  }
 }
 
 cpSync('src/icon.svg', 'dist/icon.svg');

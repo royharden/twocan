@@ -79,7 +79,7 @@ try{
     assert.ok(await rp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }
   await reduced.close();
-  const original=await newPage(1280,860);await original.goto(base);assert.equal(await original.locator('body.b-series').count(),0);await original.close();
+  const original=await newPage(1280,860);await original.goto(base+'/original');assert.equal(await original.locator('body.b-series').count(),0);assert.equal(await original.locator('header.top').count(),1);await original.close();
   assert.deepEqual(errors,[]);
-  console.log('PASS original homepage remains unchanged');
+  console.log('PASS previous homepage remains available at /original');
 } finally {await browser.close();if(app)await app.close()}

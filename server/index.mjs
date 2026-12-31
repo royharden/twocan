@@ -48,7 +48,7 @@ export function start({ port = 3000, hosted = false, ...options } = {}) {
   const server = createServer((req, res) => {
     const path = req.url.split(/[?#]/)[0];
     if (path === '/healthz') return res.end('ok');
-    const version = path.match(/^\/[ab]\d+(?=\/?$)/)?.[0]; // other designs of the page: /a1, /b1 and so on
+    const version = path.match(/^\/(?:[ab]\d+|original)(?=\/?$)/)?.[0]; // design previews and the previous homepage
     const name = path === '/' ? '/index.html' : version ? `${version}.html` : path;
     const body = files.get(name);
     const host = /^[\w.:[\]-]+$/.test(req.headers.host || '') ? req.headers.host : 'invalid';

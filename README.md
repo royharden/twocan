@@ -10,17 +10,20 @@ When the devices are on the same network, what you send goes straight from one t
 When they can't reach each other, it goes through the server, still encrypted, and the page
 says so. Tick **Only send over the local network** to rule the server out for content.
 
-## Three other looks
+## A1 homepage and design previews
 
-The same app, with the same pairing and encryption, in three other designs:
+The [homepage](https://2cansend.com/) uses A1: two tin cans in 3D, drawn with hand-written WebGL.
+The previous simple homepage remains at [/original](https://2cansend.com/original). The same app,
+with the same pairing and encryption, is available in all designs:
 
-- [/a1](https://2cansend.com/a1): two tin cans in 3D, drawn with hand-written WebGL
+- [/a1](https://2cansend.com/a1): the same visual design as the homepage
 - [/a2](https://2cansend.com/a2): a two-ink poster, printed live in dots
 - [/a3](https://2cansend.com/a3): one piece of string that spells the code, then connects the cans
 
 Each lives in its own folder, such as `src/a1`, and only decides how things look. `src/app.js` holds
 the behaviour they share, so a device on one design can connect to a device on any other. To add
-one, copy a folder to `src/a4` and build. The fonts are under the SIL Open Font License.
+one, copy a folder to `src/a4` and build. B-series previews still use the original layout as their
+base. The fonts are under the SIL Open Font License.
 
 ## How it works
 

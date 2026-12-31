@@ -41,6 +41,11 @@ const problems = [];
 let failed = 0;
 async function device(browser, opts, init) {
   const ctx = await browser.newContext({ ...opts, acceptDownloads: true });
+  // Some Windows Chromium builds ignore the UDP command-line policy. For a
+  // deterministic fallback test, simulate a browser without WebRTC instead.
+  if (browser === deaf && process.env.FORCE_RELAY === '1') {
+    await ctx.addInitScript(() => Object.defineProperty(window, 'RTCPeerConnection', { value: undefined, configurable: true }));
+  }
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
